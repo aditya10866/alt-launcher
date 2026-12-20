@@ -6,7 +6,10 @@ import java.time.LocalDate
 /** A small local diary of how the limits went: counts per day and the reasons you typed. */
 class Journal(context: Context) {
 
-    enum class Event { BLOCKED, PAUSE_OPENED, PAUSE_TURNED_BACK, EMERGENCY_UNLOCK, SETTINGS_UNLOCK }
+    enum class Event {
+        BLOCKED, PAUSE_OPENED, PAUSE_TURNED_BACK, EMERGENCY_UNLOCK, SETTINGS_UNLOCK,
+        FOCUS_DONE, FOCUS_ENDED_EARLY,
+    }
 
     private val prefs = context.applicationContext
         .getSharedPreferences("journal", Context.MODE_PRIVATE)

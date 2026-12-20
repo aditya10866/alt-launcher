@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ fun HomeScreen(
     onOpen: (AppInfo) -> Unit,
     onRemoveFavorite: (AppInfo) -> Unit,
     onSearch: () -> Unit,
+    onFocus: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -132,13 +134,24 @@ fun HomeScreen(
 
         Spacer(Modifier.weight(1f))
 
-        Text(
-            "search",
-            color = Dim,
-            fontSize = 18.sp,
-            modifier = Modifier
-                .clickable(onClick = onSearch)
-                .padding(vertical = 12.dp),
-        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                "search",
+                color = Dim,
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable(onClick = onSearch)
+                    .padding(vertical = 12.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "focus",
+                color = Dim,
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable(onClick = onFocus)
+                    .padding(vertical = 12.dp),
+            )
+        }
     }
 }

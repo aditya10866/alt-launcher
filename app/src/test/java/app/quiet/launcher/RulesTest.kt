@@ -56,3 +56,21 @@ class ProtectTest {
     @Test fun deactivatingAdmin() = assertTrue(dangerous("quiet", "deactivate this device admin app"))
     @Test fun unrelatedSettings() = assertFalse(dangerous("wi-fi", "bluetooth", "quiet hours"))
 }
+
+class BedtimeTest {
+    private val night = Bedtime.Config(on = true, startMin = 23 * 60, endMin = 6 * 60 + 30)
+
+    @Test fun wrapsPastMidnight() {
+        assertTrue(night.contains(23 * 60 + 30))
+        assertTrue(night.contains(2 * 60))
+        assertFalse(night.contains(6 * 60 + 30))
+        assertFalse(night.contains(12 * 60))
+        assertEquals(7 * 60 + 30, night.durationMin)
+    }
+
+    @Test fun turningOffIsLooser() = assertTrue(night.copy(on = false).isLooserThan(night))
+    @Test fun shorterIsLooser() = assertTrue(night.copy(startMin = 23 * 60 + 30).isLooserThan(night))
+    @Test fun longerIsStricter() = assertFalse(night.copy(startMin = 22 * 60 + 30).isLooserThan(night))
+    @Test fun turningOnIsStricter() = assertFalse(night.isLooserThan(night.copy(on = false)))
+    @Test fun roundTrip() = assertEquals(night, Bedtime.Config.decode(night.encode()))
+}

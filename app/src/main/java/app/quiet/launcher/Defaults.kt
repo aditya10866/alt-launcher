@@ -75,6 +75,34 @@ object Defaults {
     /** How often the weekly reflection appears on the home screen. */
     const val REFLECTION_EVERY_DAYS = 7
 
+    /** Always open, even during focus and bedtime: calls, clock, settings. */
+    val alwaysAllowed: Set<String> = setOf(
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.android.dialer",
+        "com.android.phone",
+        "com.google.android.deskclock",
+        "com.sec.android.app.clockpackage",
+        "com.android.deskclock",
+        "com.android.settings",
+    )
+
+    /** A newly installed app can't be opened for this long. */
+    const val NEW_APP_HOLD_HOURS = 24
+
+    /** Focus sessions (pomodoro). */
+    const val FOCUS_MINUTES = 25
+    const val BREAK_MINUTES = 5
+    const val LONG_BREAK_MINUTES = 15
+    const val ROUNDS_BEFORE_LONG_BREAK = 4
+
+    /** Bedtime, in minutes after midnight (turn it on in settings). */
+    const val BEDTIME_START = 23 * 60
+    const val BEDTIME_END = 6 * 60 + 30
+
+    /** Held notifications are summarised at these hours. */
+    val DIGEST_HOURS: List<Int> = listOf(12, 18)
+
     /** Where updates come from: GitHub releases of this repo. */
     const val GITHUB_REPO = "aditya10866/alt-launcher"
 }

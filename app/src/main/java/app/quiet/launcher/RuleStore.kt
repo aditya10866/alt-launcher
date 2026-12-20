@@ -119,6 +119,29 @@ class RuleStore(context: Context) {
         prefs.edit().putLong("override:$pkg", System.currentTimeMillis() + minutes * 60_000L).apply()
     }
 
+    // ---- New apps ----------------------------------------------------------
+
+    /** Records when each app was first seen. Apps there on first run count as old. */
+    fun syncKnownApps(pkgs: Collection<String>) {
+        val firstRun = !prefs.getBoolean("knownInit", false)
+        val now = System.currentTimeMillis()
+        val edit = prefs.edit()
+        pkgs.forEach { if (!prefs.contains("firstSeen:$it")) edit.putLong("firstSeen:$it", if (firstRun) 0L else now) }
+        edit.putBoolean("knownInit", true).apply()
+    }
+
+    fun noteSeen(pkg: String) {
+        if (prefs.getBoolean("knownInit", false) && !prefs.contains("firstSeen:$pkg")) {
+            prefs.edit().putLong("firstSeen:$pkg", System.currentTimeMillis()).apply()
+        }
+    }
+
+    /** When a newly installed app may open, or 0 if it's not new. */
+    fun newAppHoldUntil(pkg: String): Long {
+        val first = prefs.getLong("firstSeen:$pkg", 0L)
+        return if (first == 0L) 0L else first + Defaults.NEW_APP_HOLD_HOURS * 3_600_000L
+    }
+
     // ---- Weekly reflection ----------------------------------------------
 
     fun reflectionDue(): Boolean {

@@ -53,6 +53,17 @@ class GuardService : AccessibilityService() {
     private var pausedByScreenOff: String? = null
     private val tick = Runnable { onTick() }
 
+    /** Once a minute: did focus or bedtime start while an app was open? */
+    private val modeCheck = object : Runnable {
+        override fun run() {
+            handler.postDelayed(this, 60_000L)
+            val pkg = siteKey ?: lastPkg ?: return
+            if (pkg == packageName || rules.hasOverride(pkg)) return
+            val label = Apps.label(this@GuardService, pkg).lowercase()
+            Enforcer.modeBlock(this@GuardService, rules, pkg, label, forSite = siteKey != null)?.let { kick(it, pkg) }
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -83,6 +94,7 @@ class GuardService : AccessibilityService() {
             addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        handler.postDelayed(modeCheck, 60_000L)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -103,6 +115,7 @@ class GuardService : AccessibilityService() {
     // ---- Apps -------------------------------------------------------------
 
     private fun enforce(pkg: String) {
+        if (packageManager.getLaunchIntentForPackage(pkg) != null) rules.noteSeen(pkg)
         when (val verdict = Enforcer.check(this, pkg, rules)) {
             is Verdict.Block -> kick(verdict.reason, pkg)
             Verdict.Pause -> {
@@ -264,6 +277,7 @@ class GuardService : AccessibilityService() {
 
     override fun onDestroy() {
         stopTiming()
+        handler.removeCallbacks(modeCheck)
         runCatching { unregisterReceiver(screenReceiver) }
         super.onDestroy()
     }

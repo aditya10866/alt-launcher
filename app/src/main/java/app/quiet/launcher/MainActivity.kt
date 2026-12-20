@@ -1,5 +1,6 @@
 package app.quiet.launcher
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -7,12 +8,16 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import app.quiet.launcher.ui.AppRuleScreen
+import app.quiet.launcher.ui.BedtimeScreen
+import app.quiet.launcher.ui.FocusScreen
+import app.quiet.launcher.ui.InboxScreen
 import app.quiet.launcher.ui.HomeScreen
 import app.quiet.launcher.ui.Notice
 import app.quiet.launcher.ui.QuietTheme
@@ -25,7 +30,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Screen { HOME, SEARCH, SETTINGS, APP_RULE, REFLECTION }
+private enum class Screen { HOME, SEARCH, SETTINGS, APP_RULE, REFLECTION, FOCUS, BEDTIME, INBOX }
 
 class MainActivity : ComponentActivity() {
 
@@ -42,6 +47,13 @@ class MainActivity : ComponentActivity() {
     private var isDefault by mutableStateOf(true)
     private var adminOn by mutableStateOf(false)
     private var selectedApp by mutableStateOf<AppInfo?>(null)
+    private var focus by mutableStateOf<Focus.State?>(null)
+    private var bedtime by mutableStateOf(Bedtime.Config())
+    private var held by mutableStateOf(emptyList<Inbox.Held>())
+    private var inboxOn by mutableStateOf(false)
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private var updateStatus by mutableStateOf("build ${BuildConfig.VERSION_CODE} · tap to check")
     private var availableUpdate: Updater.Release? = null
@@ -73,10 +85,27 @@ class MainActivity : ComponentActivity() {
         guardOn = GuardService.isEnabled(this)
         isDefault = Apps.isDefaultLauncher(this)
         adminOn = AdminReceiver.isActive(this)
+        rules.syncKnownApps(apps.map { it.packageName })
+        focus = Focus.current(this)
+        bedtime = Bedtime.config(this)
+        inboxOn = Inbox.enabled(this) && Inbox.listenerGranted(this)
+        held = if (inboxOn) Inbox.all(this) else emptyList()
+        Schedules.rescheduleAll(this)
         notices = buildNotices()
     }
 
     private fun buildNotices(): List<Notice> = buildList {
+        focus?.let { f ->
+            val min = (f.leftMs + 59_999) / 60_000
+            val text = if (f.phase == Focus.Phase.FOCUS) "focus · $min min left" else "break · $min min left"
+            add(Notice(text, bright = true) { screen = Screen.FOCUS })
+        }
+        if (Bedtime.isActive(this@MainActivity)) {
+            add(Notice("bedtime until ${Bedtime.clock(bedtime.endMin)}", bright = true))
+        }
+        if (held.isNotEmpty()) {
+            add(Notice("${held.size} held notifications", bright = true) { screen = Screen.INBOX })
+        }
         apps.mapNotNull { Enforcer.statusLine(rules, it.packageName, it.label) }.forEach { add(Notice(it)) }
         if (rules.reflectionDue()) {
             add(Notice("your week is ready, tap to read", bright = true) { screen = Screen.REFLECTION })
@@ -107,6 +136,7 @@ class MainActivity : ComponentActivity() {
                         toast("removed ${it.label.lowercase()} from home")
                     },
                     onSearch = { screen = Screen.SEARCH },
+                    onFocus = { screen = Screen.FOCUS },
                     onSettings = { screen = Screen.SETTINGS },
                 )
             }
@@ -162,6 +192,57 @@ class MainActivity : ComponentActivity() {
                 )
             }
 
+            Screen.FOCUS -> FocusScreen(
+                state = focus,
+                recentSubjects = Focus.recentSubjects(this),
+                studiedTodayMin = Focus.studyToday(this),
+                onStart = { minutes, subject ->
+                    askForNotifications()
+                    Focus.start(this, minutes, subject)
+                    refresh()
+                },
+                onStop = {
+                    Focus.stop(this)
+                    refresh()
+                },
+                onPhaseOver = { refresh() },
+                onClose = { screen = Screen.HOME },
+            )
+
+            Screen.BEDTIME -> BedtimeScreen(
+                current = bedtime,
+                pending = Bedtime.pending(this),
+                grayscaleReady = Grayscale.canControl(this),
+                onSave = { config ->
+                    val result = Bedtime.request(this, config)
+                    refresh()
+                    when (result) {
+                        RuleStore.Change.Applied -> "saved."
+                        is RuleStore.Change.Delayed -> "that's looser, so it starts ${formatTime(result.applyAt)}."
+                    }
+                },
+                onCancelPending = {
+                    Bedtime.cancelPending(this)
+                    refresh()
+                },
+                onClose = { screen = Screen.SETTINGS },
+            )
+
+            Screen.INBOX -> InboxScreen(
+                held = held,
+                onOpenApp = { pkg ->
+                    Inbox.removeApp(this, pkg)
+                    screen = Screen.HOME
+                    Apps.open(this, pkg)
+                },
+                onClearAll = {
+                    Inbox.clear(this)
+                    refresh()
+                    screen = Screen.HOME
+                },
+                onClose = { screen = Screen.HOME },
+            )
+
             Screen.REFLECTION -> {
                 rules.markReflectionSeen()
                 ReflectionScreen(
@@ -195,6 +276,32 @@ class MainActivity : ComponentActivity() {
                 SettingItem("updates", updateStatus, updateStatus.contains("available"), ::onUpdateTapped),
             ),
         ),
+        SettingGroup(
+            title = "calm",
+            items = listOf(
+                SettingItem("bedtime", bedtime.summary()) { screen = Screen.BEDTIME },
+                SettingItem(
+                    "hold notifications",
+                    when {
+                        !Inbox.enabled(this) -> "off"
+                        !Inbox.listenerGranted(this) -> "needs access, tap"
+                        else -> "on · home apps still ring"
+                    },
+                    Inbox.enabled(this) && !Inbox.listenerGranted(this),
+                ) {
+                    when {
+                        !Inbox.enabled(this) -> {
+                            Inbox.setEnabled(this, true)
+                            askForNotifications()
+                            if (!Inbox.listenerGranted(this)) openListenerSettings()
+                        }
+                        !Inbox.listenerGranted(this) -> openListenerSettings()
+                        else -> Inbox.setEnabled(this, false)
+                    }
+                    refresh()
+                },
+            ),
+        ),
     )
 
     private fun reflectionStats(): List<Pair<String, String>> = buildList {
@@ -207,6 +314,11 @@ class MainActivity : ComponentActivity() {
         add("paused, then turned back" to "${journal.count(Journal.Event.PAUSE_TURNED_BACK)}")
         add("emergency unlocks" to "${journal.count(Journal.Event.EMERGENCY_UNLOCK)}")
         add("settings unlocks" to "${journal.count(Journal.Event.SETTINGS_UNLOCK)}")
+        Focus.studyLastDays(this@MainActivity, 7).entries.sortedByDescending { it.value }.forEach { (subject, min) ->
+            add("focused on $subject" to "${min / 60} h ${min % 60} min")
+        }
+        add("focus rounds finished" to "${journal.count(Journal.Event.FOCUS_DONE)}")
+        add("focus rounds stopped early" to "${journal.count(Journal.Event.FOCUS_ENDED_EARLY)}")
     }
 
     private fun onUpdateTapped() {
@@ -240,6 +352,17 @@ class MainActivity : ComponentActivity() {
 
     private fun formatTime(at: Long): String =
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(at)).lowercase()
+
+    private fun askForNotifications() {
+        if (!Notifier.canPost(this) && android.os.Build.VERSION.SDK_INT >= 33) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun openListenerSettings() {
+        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        toast("turn on \"Quiet\" so it can hold notifications")
+    }
 
     private fun openHomeSettings() {
         startActivity(Intent(Settings.ACTION_HOME_SETTINGS))

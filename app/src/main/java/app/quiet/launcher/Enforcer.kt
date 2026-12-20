@@ -24,6 +24,7 @@ object Enforcer {
         forSite: Boolean = false,
     ): Verdict {
         if (store.hasOverride(pkg)) return Verdict.Open
+        if (pkg != context.packageName) modeBlock(context, store, pkg, label, forSite)?.let { return Verdict.Block(it) }
         val policy = store.policyFor(pkg)
         return when (policy.rule) {
             Rule.ALLOWED -> Verdict.Open
@@ -33,6 +34,31 @@ object Enforcer {
                 ?.let { Verdict.Block(it) }
                 ?: pauseOrOpen(store, pkg, forSite)
         }
+    }
+
+    /** Focus, bedtime and new-app holds, which apply on top of each app's rule. */
+    fun modeBlock(context: Context, store: RuleStore, pkg: String, label: String, forSite: Boolean): String? {
+        if (!forSite) {
+            val hold = store.newAppHoldUntil(pkg)
+            if (hold > System.currentTimeMillis()) return "$label is new. it opens ${whenText(hold)}."
+        }
+        val allowed = store.favorites().toSet() + Defaults.alwaysAllowed
+        if (pkg in allowed) return null
+        val focus = Focus.current(context)
+        if (focus != null && focus.phase == Focus.Phase.FOCUS) {
+            val on = if (focus.subject.isBlank()) "" else " on ${focus.subject}"
+            return "focusing$on. ${(focus.leftMs + 59_999) / 60_000} min left."
+        }
+        if (Bedtime.isActive(context)) {
+            return "bedtime. your phone rests until ${Bedtime.clock(Bedtime.config(context).endMin)}."
+        }
+        return null
+    }
+
+    private fun whenText(at: Long): String {
+        val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())
+        val clock = "%02d:%02d".format(t.hour, t.minute)
+        return if (t.toLocalDate() == java.time.LocalDate.now()) "at $clock" else "tomorrow at $clock"
     }
 
     private fun pauseOrOpen(store: RuleStore, pkg: String, forSite: Boolean): Verdict =
