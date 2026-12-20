@@ -51,6 +51,30 @@ object Defaults {
     /** After a session runs out, the app stays closed for this long. */
     const val SESSION_COOLDOWN_MINUTES = 30
 
+    /** Websites that follow an app's rule in browsers (blocked app = blocked site). */
+    val sites: Map<String, String> = mapOf(
+        "instagram.com" to "com.instagram.android",
+        "threads.net" to "com.instagram.barcelona",
+        "threads.com" to "com.instagram.barcelona",
+        "tiktok.com" to "com.zhiliaoapp.musically",
+        "youtube.com" to "com.google.android.youtube",
+        "youtu.be" to "com.google.android.youtube",
+    )
+
+    /** Getting past a protected settings screen: wait, type, then a short window. */
+    const val SETTINGS_UNLOCK_WAIT_SECONDS = 60
+    const val SETTINGS_UNLOCK_MINUTES = 10
+    const val SETTINGS_UNLOCK_PHRASE = "i am choosing to turn off my limits"
+
+    /** Emergency unlock from the block screen. */
+    const val EMERGENCY_WAIT_SECONDS = 30
+    const val EMERGENCY_MINUTES = 5
+    const val EMERGENCY_PER_WEEK = 3
+    const val EMERGENCY_PHRASE = "i really need this right now"
+
+    /** How often the weekly reflection appears on the home screen. */
+    const val REFLECTION_EVERY_DAYS = 7
+
     /** Where updates come from: GitHub releases of this repo. */
     const val GITHUB_REPO = "aditya10866/alt-launcher"
 }

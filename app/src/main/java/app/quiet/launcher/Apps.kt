@@ -28,17 +28,18 @@ object Apps {
     /** Opens an app, going through its rule first. Use this for every launch. */
     fun open(context: Context, pkg: String) {
         when (val verdict = Enforcer.check(context, pkg)) {
-            is Verdict.Block -> context.startActivity(BlockActivity.intent(context, verdict.reason))
+            is Verdict.Block -> context.startActivity(BlockActivity.intent(context, verdict.reason, pkg))
             Verdict.Pause -> context.startActivity(PauseActivity.intent(context, pkg))
             Verdict.Open -> launchDirect(context, pkg)
         }
     }
 
     /** Opens an app without checking its rule. Only for after a rule has been satisfied. */
-    fun launchDirect(context: Context, pkg: String) {
-        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return
+    fun launchDirect(context: Context, pkg: String): Boolean {
+        val intent = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
+        return true
     }
 
     fun goHome(context: Context) {

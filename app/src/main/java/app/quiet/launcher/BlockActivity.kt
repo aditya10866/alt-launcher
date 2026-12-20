@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.quiet.launcher.ui.Dim
+import app.quiet.launcher.ui.Faint
 import app.quiet.launcher.ui.Ink
 import app.quiet.launcher.ui.QuietTheme
 
@@ -29,6 +30,8 @@ class BlockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val reason = intent.getStringExtra(EXTRA_REASON) ?: run { finish(); return }
+        val pkg = intent.getStringExtra(EXTRA_PKG)
+        if (savedInstanceState == null) Journal(this).log(Journal.Event.BLOCKED)
 
         setContent {
             QuietTheme {
@@ -52,6 +55,20 @@ class BlockActivity : ComponentActivity() {
                             .clickable(onClick = ::leave)
                             .padding(vertical = 12.dp),
                     )
+                    if (pkg != null) {
+                        Spacer(Modifier.height(32.dp))
+                        Text(
+                            "emergency unlock",
+                            color = Faint,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    startActivity(UnlockActivity.forApp(this@BlockActivity, pkg))
+                                    finish()
+                                }
+                                .padding(vertical = 12.dp),
+                        )
+                    }
                 }
             }
         }
@@ -64,10 +81,12 @@ class BlockActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_REASON = "reason"
+        private const val EXTRA_PKG = "pkg"
 
-        fun intent(context: Context, reason: String): Intent =
+        fun intent(context: Context, reason: String, pkg: String? = null): Intent =
             Intent(context, BlockActivity::class.java)
                 .putExtra(EXTRA_REASON, reason)
+                .putExtra(EXTRA_PKG, pkg)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }

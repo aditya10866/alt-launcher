@@ -12,21 +12,31 @@ sealed interface Verdict {
 /** Decides what happens when an app is about to open. Used by the launcher and the guard. */
 object Enforcer {
 
-    fun check(context: Context, pkg: String, store: RuleStore = RuleStore(context)): Verdict {
+    /**
+     * [label] overrides the app's name in messages (used for websites).
+     * [forSite]: websites skip the pause screen but follow blocks and limits.
+     */
+    fun check(
+        context: Context,
+        pkg: String,
+        store: RuleStore = RuleStore(context),
+        label: String = Apps.label(context, pkg).lowercase(),
+        forSite: Boolean = false,
+    ): Verdict {
+        if (store.hasOverride(pkg)) return Verdict.Open
         val policy = store.policyFor(pkg)
-        val label = Apps.label(context, pkg).lowercase()
         return when (policy.rule) {
             Rule.ALLOWED -> Verdict.Open
             Rule.BLOCKED -> Verdict.Block("$label is blocked.")
-            Rule.PAUSE -> pauseOrOpen(store, pkg)
+            Rule.PAUSE -> pauseOrOpen(store, pkg, forSite)
             Rule.LIMITED -> limitReason(store, policy, pkg, label)
                 ?.let { Verdict.Block(it) }
-                ?: pauseOrOpen(store, pkg)
+                ?: pauseOrOpen(store, pkg, forSite)
         }
     }
 
-    private fun pauseOrOpen(store: RuleStore, pkg: String): Verdict =
-        if (store.hasRecentApproval(pkg)) Verdict.Open else Verdict.Pause
+    private fun pauseOrOpen(store: RuleStore, pkg: String, forSite: Boolean): Verdict =
+        if (forSite || store.hasRecentApproval(pkg)) Verdict.Open else Verdict.Pause
 
     /** Why a limited app can't open right now, or null if it can. */
     fun limitReason(store: RuleStore, policy: Policy, pkg: String, label: String): String? {

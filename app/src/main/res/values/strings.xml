@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Quiet</string>
     <string name="guard_label">Quiet guard</string>
-    <string name="guard_description">Stops blocked apps from opening and adds a pause before apps you want to use less. It only looks at which app is on screen, never at what is inside it.</string>
+    <string name="guard_description">Enforces the rules you set in Quiet: blocks apps, adds a pause before others, and times limited apps. It sees which app is on screen. It only reads screen text in two places: Settings pages that could switch Quiet off, and the address bar of browsers, so blocked websites stay blocked. Nothing is stored or sent anywhere.</string>
 </resources>

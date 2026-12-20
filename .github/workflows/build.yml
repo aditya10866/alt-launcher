@@ -36,7 +36,7 @@ jobs:
         id: build
         run: |
           CODE=$((100 + GITHUB_RUN_NUMBER))
-          ./gradlew assembleRelease -PbuildNumber=$CODE
+          ./gradlew testReleaseUnitTest assembleRelease -PbuildNumber=$CODE
           cp app/build/outputs/apk/release/app-release.apk quiet.apk
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
 

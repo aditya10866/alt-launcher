@@ -34,11 +34,14 @@ import java.time.format.DateTimeFormatter
 
 private val DATE = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 
+/** A quiet line under the date: time left, a timer, held notifications… */
+data class Notice(val text: String, val bright: Boolean = false, val onClick: (() -> Unit)? = null)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     favorites: List<AppInfo>,
-    statusLines: List<String>,
+    notices: List<Notice>,
     setupWarning: String?,
     onFixSetup: () -> Unit,
     onOpen: (AppInfo) -> Unit,
@@ -83,9 +86,17 @@ fun HomeScreen(
         )
         Text(now.format(DATE).lowercase(), color = Dim, fontSize = 16.sp)
 
-        if (statusLines.isNotEmpty()) {
+        if (notices.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            statusLines.forEach { Text(it, color = Faint, fontSize = 14.sp) }
+            notices.forEach { notice ->
+                val click = notice.onClick
+                Text(
+                    notice.text,
+                    color = if (notice.bright) Dim else Faint,
+                    fontSize = 14.sp,
+                    modifier = if (click != null) Modifier.clickable(onClick = click).padding(vertical = 2.dp) else Modifier,
+                )
+            }
         }
 
         if (setupWarning != null) {

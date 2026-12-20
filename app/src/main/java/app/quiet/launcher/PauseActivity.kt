@@ -59,12 +59,17 @@ class PauseActivity : ComponentActivity() {
                 PauseScreen(
                     label = label,
                     note = note,
-                    onOpen = {
+                    onOpen = { reason ->
+                        Journal(this).apply {
+                            log(Journal.Event.PAUSE_OPENED)
+                            addReason(label, reason)
+                        }
                         RuleStore(this).approve(pkg)
                         Apps.launchDirect(this, pkg)
                         finish()
                     },
                     onCancel = {
+                        Journal(this).log(Journal.Event.PAUSE_TURNED_BACK)
                         Apps.goHome(this)
                         finish()
                     },
@@ -84,7 +89,7 @@ class PauseActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PauseScreen(label: String, note: String?, onOpen: () -> Unit, onCancel: () -> Unit) {
+private fun PauseScreen(label: String, note: String?, onOpen: (String) -> Unit, onCancel: () -> Unit) {
     var secondsLeft by remember { mutableIntStateOf(Defaults.PAUSE_SECONDS) }
     var reason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -150,7 +155,7 @@ private fun PauseScreen(label: String, note: String?, onOpen: () -> Unit, onCanc
                 color = if (ready) Ink else Faint,
                 fontSize = 18.sp,
                 modifier = Modifier
-                    .clickable(enabled = ready, onClick = onOpen)
+                    .clickable(enabled = ready) { onOpen(reason) }
                     .padding(vertical = 12.dp),
             )
         }

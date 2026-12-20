@@ -91,6 +91,50 @@ class RuleStore(context: Context) {
         prefs.edit().putLong("cooldown:$pkg", until).apply()
     }
 
+    /** Time used per app over the last [days] days, today included. */
+    fun usageLastDays(days: Int): Map<String, Long> {
+        val since = LocalDate.now().minusDays(days - 1L)
+        val totals = mutableMapOf<String, Long>()
+        prefs.all.forEach { (key, value) ->
+            if (!key.startsWith("used:") || value !is Long) return@forEach
+            val parts = key.split(':', limit = 3)
+            val date = runCatching { LocalDate.parse(parts[1]) }.getOrNull() ?: return@forEach
+            if (!date.isBefore(since)) totals[parts[2]] = (totals[parts[2]] ?: 0L) + value
+        }
+        return totals
+    }
+
+    // ---- Unlocks ---------------------------------------------------------
+
+    fun settingsUnlocked(): Boolean = prefs.getLong("settingsUnlockedUntil", 0L) > System.currentTimeMillis()
+
+    fun unlockSettings(minutes: Int) {
+        prefs.edit().putLong("settingsUnlockedUntil", System.currentTimeMillis() + minutes * 60_000L).apply()
+    }
+
+    /** Emergency unlock: the app ignores its rule until then. */
+    fun hasOverride(pkg: String): Boolean = prefs.getLong("override:$pkg", 0L) > System.currentTimeMillis()
+
+    fun setOverride(pkg: String, minutes: Int) {
+        prefs.edit().putLong("override:$pkg", System.currentTimeMillis() + minutes * 60_000L).apply()
+    }
+
+    // ---- Weekly reflection ----------------------------------------------
+
+    fun reflectionDue(): Boolean {
+        val last = prefs.getLong("reflectionSeen", 0L)
+        if (last == 0L) {
+            // First run: the first reflection comes a week from now.
+            markReflectionSeen()
+            return false
+        }
+        return System.currentTimeMillis() - last >= Defaults.REFLECTION_EVERY_DAYS * 86_400_000L
+    }
+
+    fun markReflectionSeen() {
+        prefs.edit().putLong("reflectionSeen", System.currentTimeMillis()).apply()
+    }
+
     // ---- Pause approvals -----------------------------------------------
 
     /** Remember that you got through the pause screen for this app just now. */

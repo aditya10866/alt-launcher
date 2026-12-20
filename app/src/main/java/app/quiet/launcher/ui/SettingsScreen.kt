@@ -25,17 +25,22 @@ import app.quiet.launcher.AppInfo
 import app.quiet.launcher.Policy
 import app.quiet.launcher.Rule
 
+data class SettingItem(
+    val title: String,
+    val value: String,
+    val highlight: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/** A titled group of rows. */
+data class SettingGroup(val title: String?, val items: List<SettingItem>)
+
 @Composable
 fun SettingsScreen(
+    groups: List<SettingGroup>,
     apps: List<AppInfo>,
     policies: Map<String, Policy>,
     pendingPkgs: Set<String>,
-    isDefault: Boolean,
-    guardOn: Boolean,
-    updateStatus: String,
-    onSetDefault: () -> Unit,
-    onOpenGuardSettings: () -> Unit,
-    onUpdate: () -> Unit,
     onOpenApp: (AppInfo) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -50,16 +55,16 @@ fun SettingsScreen(
     ) {
         item {
             Text("settings", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Light)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
         }
-        item {
-            SettingRow("home screen", if (isDefault) "set" else "tap to set", !isDefault, onSetDefault)
-        }
-        item {
-            SettingRow("guard", if (guardOn) "on" else "off, tap to turn on", !guardOn, onOpenGuardSettings)
-        }
-        item {
-            SettingRow("updates", updateStatus, updateStatus.contains("available"), onUpdate)
+        groups.forEach { group ->
+            if (group.title != null) {
+                item {
+                    Spacer(Modifier.height(24.dp))
+                    Text(group.title, color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Light)
+                }
+            }
+            items(group.items) { SettingRow(it.title, it.value, it.highlight, it.onClick) }
         }
         item {
             Spacer(Modifier.height(32.dp))
@@ -76,7 +81,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingRow(title: String, value: String, highlight: Boolean, onClick: () -> Unit) {
+fun SettingRow(title: String, value: String, highlight: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -17,11 +18,13 @@ import java.time.LocalTime
 
 /**
  * Enforces the rules wherever an app is opened from: another launcher, a
- * notification, the recent-apps screen, a link or the Play Store. Also times
- * "limited" apps and closes them when their time runs out.
+ * notification, the recent-apps screen, a link or the Play Store. Also:
+ * - times "limited" apps and closes them when their time runs out,
+ * - protects the system screens that could switch Quiet off,
+ * - reads browsers' address bars so websites follow their app's rule.
  *
- * It only reads the package name of the app that comes to the front. It never
- * reads what is on screen (canRetrieveWindowContent is false).
+ * Screen content is only read in [Protect.watched] apps and supported
+ * browsers' address bars ([Sites.urlBarIds]). Nothing is stored or sent.
  */
 class GuardService : AccessibilityService() {
 
@@ -29,6 +32,12 @@ class GuardService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var lastPkg: String? = null
     private var ignored: Set<String> = setOf("com.android.systemui", "android")
+    private val appLabel by lazy { getString(R.string.app_name).lowercase() }
+    private val guardLabel by lazy { getString(R.string.guard_label).lowercase() }
+
+    /** The app whose rule the current website follows (e.g. YouTube for m.youtube.com). */
+    private var siteKey: String? = null
+    private var scanScheduled = false
 
     // ---- Timing of limited apps -----------------------------------------
 
@@ -49,14 +58,16 @@ class GuardService : AccessibilityService() {
             when (intent.action) {
                 // Screen off doesn't count as use.
                 Intent.ACTION_SCREEN_OFF -> {
-                    pausedByScreenOff = timing
+                    pausedByScreenOff = timing.takeIf { siteKey == null }
                     stopTiming()
+                    siteKey = null
                 }
                 // After unlocking, the same app is usually back on screen.
                 Intent.ACTION_USER_PRESENT -> {
                     val pkg = pausedByScreenOff
                     pausedByScreenOff = null
                     if (pkg != null && pkg == lastPkg) enforce(pkg)
+                    requestScan()
                 }
             }
         }
@@ -75,18 +86,25 @@ class GuardService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = event.packageName?.toString() ?: return
-        if (pkg in ignored || pkg == lastPkg) return
-        lastPkg = pkg
-        stopTiming()
-        if (pkg == packageName) return
-        enforce(pkg)
+        val e = event ?: return
+        val pkg = e.packageName?.toString() ?: return
+        if (pkg in ignored) return
+
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != lastPkg) {
+            lastPkg = pkg
+            stopTiming()
+            siteKey = null
+            if (pkg != packageName) enforce(pkg)
+        }
+
+        if (pkg == lastPkg && (pkg in Protect.watched || pkg in Sites.urlBarIds)) requestScan()
     }
+
+    // ---- Apps -------------------------------------------------------------
 
     private fun enforce(pkg: String) {
         when (val verdict = Enforcer.check(this, pkg, rules)) {
-            is Verdict.Block -> kick(verdict.reason)
+            is Verdict.Block -> kick(verdict.reason, pkg)
             Verdict.Pause -> {
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 startActivity(PauseActivity.intent(this, pkg))
@@ -95,11 +113,76 @@ class GuardService : AccessibilityService() {
         }
     }
 
-    private fun kick(reason: String) {
+    private fun kick(reason: String, pkg: String?) {
+        stopTiming()
+        siteKey = null
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        startActivity(BlockActivity.intent(this, reason, pkg))
+    }
+
+    // ---- Screen reading (settings pages and address bars only) -------------
+
+    /** Content changes come in bursts; look once things settle. */
+    private fun requestScan() {
+        if (scanScheduled) return
+        scanScheduled = true
+        handler.postDelayed({
+            scanScheduled = false
+            scanNow()
+        }, 400)
+    }
+
+    private fun scanNow() {
+        val pkg = lastPkg ?: return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != pkg) return
+        when (pkg) {
+            in Protect.watched -> checkProtected(root)
+            in Sites.urlBarIds -> checkSite(pkg, root)
+        }
+    }
+
+    private fun checkProtected(root: AccessibilityNodeInfo) {
+        if (rules.settingsUnlocked()) return
+        val texts = collectTexts(root)
+        if (!Protect.isDangerous(texts, appLabel, guardLabel, Apps.isDefaultLauncher(this))) return
         stopTiming()
         performGlobalAction(GLOBAL_ACTION_HOME)
-        startActivity(BlockActivity.intent(this, reason))
+        startActivity(UnlockActivity.forSettings(this))
     }
+
+    private fun checkSite(pkg: String, root: AccessibilityNodeInfo) {
+        val bar = root.findAccessibilityNodeInfosByViewId(Sites.urlBarIds.getValue(pkg)).firstOrNull() ?: return
+        if (bar.isFocused) return // you're typing an address
+        val host = Sites.hostOf(bar.text?.toString() ?: return)
+        val appPkg = host?.let(Sites::appFor)
+        if (appPkg == siteKey) return
+        stopTiming()
+        siteKey = appPkg
+        if (appPkg == null || host == null) return
+
+        when (val verdict = Enforcer.check(this, appPkg, rules, Sites.label(host), forSite = true)) {
+            is Verdict.Block -> kick(verdict.reason, appPkg)
+            else -> if (rules.ruleFor(appPkg) == Rule.LIMITED) startTiming(appPkg)
+        }
+    }
+
+    private fun collectTexts(root: AccessibilityNodeInfo): List<String> {
+        val out = ArrayList<String>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 600) {
+            val node = queue.removeFirst()
+            seen++
+            node.text?.toString()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let(out::add)
+            node.contentDescription?.toString()?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let(out::add)
+            for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
+        }
+        return out
+    }
+
+    // ---- Timing -------------------------------------------------------------
 
     private fun startTiming(pkg: String) {
         val now = System.currentTimeMillis()
@@ -139,7 +222,17 @@ class GuardService : AccessibilityService() {
         if (policy.rule != Rule.LIMITED) {
             // The rule changed while the app was open.
             stopTiming()
-            enforce(pkg)
+            if (siteKey != null) {
+                siteKey = null
+                requestScan()
+            } else {
+                enforce(pkg)
+            }
+            return
+        }
+        if (rules.hasOverride(pkg)) {
+            // Emergency unlock: keep counting, don't close.
+            handler.postDelayed(tick, 15_000L)
             return
         }
 
@@ -155,7 +248,7 @@ class GuardService : AccessibilityService() {
             if (sessionEnded) {
                 rules.setCooldown(pkg, System.currentTimeMillis() + Defaults.SESSION_COOLDOWN_MINUTES * 60_000L)
             }
-            kick(Enforcer.limitReason(rules, policy, pkg, label) ?: "time's up for $label.")
+            kick(Enforcer.limitReason(rules, policy, pkg, label) ?: "time's up for $label.", pkg)
             sessions.remove(pkg)
             return
         }
