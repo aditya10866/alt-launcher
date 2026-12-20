@@ -49,6 +49,8 @@ fun HomeScreen(
     onRemoveFavorite: (AppInfo) -> Unit,
     onSearch: () -> Unit,
     onFocus: () -> Unit,
+    onStudy: () -> Unit,
+    onDate: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -86,7 +88,13 @@ fun HomeScreen(
             // Long-press the clock for settings: out of sight, out of mind.
             modifier = Modifier.combinedClickable(onClick = {}, onLongClick = onSettings),
         )
-        Text(now.format(DATE).lowercase(), color = Dim, fontSize = 16.sp)
+        Text(
+            now.format(DATE).lowercase(),
+            color = Dim,
+            fontSize = 16.sp,
+            // Tap the date to set today's one thing.
+            modifier = Modifier.clickable(onClick = onDate),
+        )
 
         if (notices.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
@@ -141,6 +149,15 @@ fun HomeScreen(
                 fontSize = 18.sp,
                 modifier = Modifier
                     .clickable(onClick = onSearch)
+                    .padding(vertical = 12.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "study",
+                color = Dim,
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .clickable(onClick = onStudy)
                     .padding(vertical = 12.dp),
             )
             Spacer(Modifier.weight(1f))

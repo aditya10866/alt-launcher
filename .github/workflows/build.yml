@@ -37,7 +37,7 @@ jobs:
         run: |
           CODE=$((100 + GITHUB_RUN_NUMBER))
           set +e
-          ./gradlew testReleaseUnitTest assembleRelease -PbuildNumber=$CODE --console=plain 2>&1 | tee build.log
+          ./gradlew testReleaseUnitTest lintRelease assembleRelease -PbuildNumber=$CODE --console=plain 2>&1 | tee build.log
           STATUS=${PIPESTATUS[0]}
           set -e
           if [ "$STATUS" != "0" ]; then

@@ -74,3 +74,47 @@ class BedtimeTest {
     @Test fun turningOnIsStricter() = assertFalse(night.isLooserThan(night.copy(on = false)))
     @Test fun roundTrip() = assertEquals(night, Bedtime.Config.decode(night.encode()))
 }
+
+class AlarmsTest {
+    private val monday7 = java.time.LocalDateTime.of(2026, 12, 21, 7, 0) // a Monday
+
+    @Test fun onceIsLaterToday() {
+        val a = Alarms.Alarm(1, 8 * 60)
+        assertEquals(monday7.withHour(8), Alarms.nextTime(a, monday7))
+    }
+
+    @Test fun onceIsTomorrowIfPassed() {
+        val a = Alarms.Alarm(1, 6 * 60)
+        assertEquals(monday7.plusDays(1).withHour(6), Alarms.nextTime(a, monday7))
+    }
+
+    @Test fun weekdaysSkipTheWeekend() {
+        val a = Alarms.Alarm(1, 6 * 60, days = 0b0011111)
+        val friday8 = monday7.plusDays(4).withHour(8)
+        assertEquals(monday7.plusDays(7).withHour(6), Alarms.nextTime(a, friday8))
+    }
+
+    @Test fun offHasNoNextTime() = assertNull(Alarms.nextTime(Alarms.Alarm(1, 6 * 60, on = false), monday7))
+
+    @Test fun sleepCycles() {
+        // Waking at 07:00: 9 h, 7.5 h or 6 h of sleep, plus 15 min to fall asleep.
+        assertEquals(listOf(21 * 60 + 45, 23 * 60 + 15, 45), Alarms.sleepSuggestions(7 * 60))
+    }
+
+    @Test fun daysText() {
+        assertEquals("weekdays", Alarms.Alarm(1, 0, days = 0b0011111).daysText())
+        assertEquals("once", Alarms.Alarm(1, 0).daysText())
+    }
+}
+
+class AssistantTest {
+    @Test fun parsesCardsFromChattyReply() {
+        val reply = "Sure! Here you go:\n```json\n[{\"q\": \"What is ATP?\", \"a\": \"The cell's energy currency\"}, {\"q\": \"\", \"a\": \"skip\"}]\n```"
+        assertEquals(listOf("What is ATP?" to "The cell's energy currency"), Assistant.parseCards(reply))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsReplyWithoutCards() {
+        Assistant.parseCards("I can't help with that.")
+    }
+}

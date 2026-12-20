@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,7 @@ import app.quiet.launcher.ui.Faint
 import app.quiet.launcher.ui.Ink
 import app.quiet.launcher.ui.QuietTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** A short wait plus "why?" before an app you want to use less. */
 class PauseActivity : ComponentActivity() {
@@ -54,11 +56,14 @@ class PauseActivity : ComponentActivity() {
             "$left min left today. ${minOf(left, policy.sessionMinutes.toLong())} min max this time."
         } else null
 
+        val canNudge = Ai.config(this).ready && Ai.nudgesOn(this)
+
         setContent {
             QuietTheme {
                 PauseScreen(
                     label = label,
                     note = note,
+                    askAi = if (canNudge) { reason -> Assistant.nudge(this, label, reason) } else null,
                     onOpen = { reason ->
                         Journal(this).apply {
                             log(Journal.Event.PAUSE_OPENED)
@@ -89,7 +94,15 @@ class PauseActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PauseScreen(label: String, note: String?, onOpen: (String) -> Unit, onCancel: () -> Unit) {
+private fun PauseScreen(
+    label: String,
+    note: String?,
+    askAi: (suspend (String) -> Result<String>)?,
+    onOpen: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var aiNote by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     var secondsLeft by remember { mutableIntStateOf(Defaults.PAUSE_SECONDS) }
     var reason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -139,6 +152,25 @@ private fun PauseScreen(label: String, note: String?, onOpen: (String) -> Unit, 
         )
         Spacer(Modifier.height(4.dp))
         HorizontalDivider(color = Faint)
+        if (askAi != null) {
+            Spacer(Modifier.height(16.dp))
+            val n = aiNote
+            if (n == null) {
+                Text(
+                    "ask quiet",
+                    color = if (reason.trim().length >= 3) Dim else Faint,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .clickable(enabled = reason.trim().length >= 3) {
+                            aiNote = "…"
+                            scope.launch { aiNote = askAi(reason).fold({ it }, { "couldn't ask: ${it.message}" }) }
+                        }
+                        .padding(vertical = 8.dp),
+                )
+            } else {
+                Text(n, color = Ink, fontSize = 16.sp, modifier = Modifier.padding(vertical = 8.dp))
+            }
+        }
         Spacer(Modifier.height(48.dp))
         Row {
             Text(

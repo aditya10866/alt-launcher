@@ -89,6 +89,17 @@
             </intent-filter>
         </receiver>
 
+        <!-- The ringing alarm, shown over the lock screen. -->
+        <activity
+            android:name=".AlarmActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Timed events, and rescheduling them after a reboot or update. -->
         <receiver
             android:name=".ScheduleReceiver"

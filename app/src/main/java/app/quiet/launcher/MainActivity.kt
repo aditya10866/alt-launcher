@@ -14,7 +14,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import app.quiet.launcher.ui.AiSettingsScreen
+import app.quiet.launcher.ui.AlarmsScreen
 import app.quiet.launcher.ui.AppRuleScreen
+import app.quiet.launcher.ui.AskScreen
+import app.quiet.launcher.ui.IntentionScreen
+import app.quiet.launcher.ui.StudyScreen
 import app.quiet.launcher.ui.BedtimeScreen
 import app.quiet.launcher.ui.FocusScreen
 import app.quiet.launcher.ui.InboxScreen
@@ -30,7 +35,10 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private enum class Screen { HOME, SEARCH, SETTINGS, APP_RULE, REFLECTION, FOCUS, BEDTIME, INBOX }
+private enum class Screen {
+    HOME, SEARCH, SETTINGS, APP_RULE, REFLECTION, FOCUS, BEDTIME, INBOX,
+    ASK, AI_SETTINGS, STUDY, ALARMS, INTENTION,
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -51,6 +59,12 @@ class MainActivity : ComponentActivity() {
     private var bedtime by mutableStateOf(Bedtime.Config())
     private var held by mutableStateOf(emptyList<Inbox.Held>())
     private var inboxOn by mutableStateOf(false)
+    private var askQuery by mutableStateOf("")
+    private var aiConfig by mutableStateOf(AiConfig(Provider.GEMINI, "", "", ""))
+    private var nudgesOn by mutableStateOf(true)
+    private var cards by mutableStateOf(emptyList<Cards.Card>())
+    private var alarms by mutableStateOf(emptyList<Alarms.Alarm>())
+    private var intention by mutableStateOf<String?>(null)
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -90,11 +104,17 @@ class MainActivity : ComponentActivity() {
         bedtime = Bedtime.config(this)
         inboxOn = Inbox.enabled(this) && Inbox.listenerGranted(this)
         held = if (inboxOn) Inbox.all(this) else emptyList()
+        aiConfig = Ai.config(this)
+        nudgesOn = Ai.nudgesOn(this)
+        cards = Cards.all(this)
+        alarms = Alarms.all(this)
+        intention = Today.intention(this)
         Schedules.rescheduleAll(this)
         notices = buildNotices()
     }
 
     private fun buildNotices(): List<Notice> = buildList {
+        intention?.let { add(Notice("today: $it", bright = true) { screen = Screen.INTENTION }) }
         focus?.let { f ->
             val min = (f.leftMs + 59_999) / 60_000
             val text = if (f.phase == Focus.Phase.FOCUS) "focus · $min min left" else "break · $min min left"
@@ -103,6 +123,9 @@ class MainActivity : ComponentActivity() {
         if (Bedtime.isActive(this@MainActivity)) {
             add(Notice("bedtime until ${Bedtime.clock(bedtime.endMin)}", bright = true))
         }
+        val due = cards.count { it.due <= System.currentTimeMillis() }
+        if (due > 0) add(Notice("$due cards due") { screen = Screen.STUDY })
+        Alarms.nextText(this@MainActivity)?.let { add(Notice(it) { screen = Screen.ALARMS }) }
         if (held.isNotEmpty()) {
             add(Notice("${held.size} held notifications", bright = true) { screen = Screen.INBOX })
         }
@@ -137,6 +160,8 @@ class MainActivity : ComponentActivity() {
                     },
                     onSearch = { screen = Screen.SEARCH },
                     onFocus = { screen = Screen.FOCUS },
+                    onStudy = { screen = Screen.STUDY },
+                    onDate = { screen = Screen.INTENTION },
                     onSettings = { screen = Screen.SETTINGS },
                 )
             }
@@ -154,6 +179,100 @@ class MainActivity : ComponentActivity() {
                     } else {
                         toast("home is full (${Defaults.MAX_FAVORITES} apps). long-press one there to remove it")
                     }
+                },
+                onAsk = {
+                    askQuery = it
+                    screen = Screen.ASK
+                },
+                onClose = { screen = Screen.HOME },
+            )
+
+            Screen.ASK -> AskScreen(
+                initial = askQuery,
+                ready = aiConfig.ready,
+                providerLabel = aiConfig.provider.label,
+                ask = { turns -> Assistant.ask(this, turns) },
+                onSetup = { screen = Screen.AI_SETTINGS },
+                onClose = {
+                    askQuery = ""
+                    screen = Screen.HOME
+                },
+            )
+
+            Screen.AI_SETTINGS -> AiSettingsScreen(
+                config = aiConfig,
+                nudgesOn = nudgesOn,
+                onProvider = {
+                    Ai.setProvider(this, it)
+                    refresh()
+                },
+                onSave = { model, key, baseUrl ->
+                    Ai.setModel(this, aiConfig.provider, model)
+                    if (key != null) Ai.setKey(this, aiConfig.provider, key)
+                    if (aiConfig.provider == Provider.OPENAI) Ai.setBaseUrl(this, baseUrl)
+                    refresh()
+                },
+                onNudges = {
+                    Ai.setNudges(this, it)
+                    refresh()
+                },
+                test = { Ai.chat(this, "Reply with one short sentence.", listOf(Ai.Turn(true, "Say hello to the user of a calm launcher.")), 100) },
+                onClose = { screen = Screen.SETTINGS },
+            )
+
+            Screen.STUDY -> StudyScreen(
+                cards = cards,
+                aiReady = aiConfig.ready,
+                onAnswer = { card, knew ->
+                    Cards.answer(this, card, knew)
+                    cards = Cards.all(this)
+                },
+                onAdd = { deck, q, a ->
+                    Cards.add(this, deck, listOf(q to a))
+                    cards = Cards.all(this)
+                },
+                onGenerate = { deck, material ->
+                    Assistant.makeCards(this, material).map { made ->
+                        Cards.add(this, deck, made)
+                        cards = Cards.all(this)
+                        made.size
+                    }
+                },
+                onDeleteDeck = { deck ->
+                    Cards.deleteDeck(this, deck)
+                    cards = Cards.all(this)
+                    toast("deleted $deck")
+                },
+                onFocus = { screen = Screen.FOCUS },
+                onClose = {
+                    refresh()
+                    screen = Screen.HOME
+                },
+            )
+
+            Screen.ALARMS -> AlarmsScreen(
+                alarms = alarms,
+                canSchedule = Alarms.canSchedule(this),
+                onSave = {
+                    Alarms.upsert(this, it)
+                    alarms = Alarms.all(this)
+                },
+                onDelete = {
+                    Alarms.delete(this, it)
+                    alarms = Alarms.all(this)
+                },
+                onClose = {
+                    refresh()
+                    screen = Screen.HOME
+                },
+            )
+
+            Screen.INTENTION -> IntentionScreen(
+                current = intention.orEmpty(),
+                onSave = {
+                    Today.setIntention(this, it)
+                    refresh()
+                    screen = Screen.HOME
                 },
                 onClose = { screen = Screen.HOME },
             )
@@ -274,6 +393,18 @@ class MainActivity : ComponentActivity() {
                 },
                 SettingItem("your week", "tap to read") { screen = Screen.REFLECTION },
                 SettingItem("updates", updateStatus, updateStatus.contains("available"), ::onUpdateTapped),
+            ),
+        ),
+        SettingGroup(
+            title = "tools",
+            items = listOf(
+                SettingItem(
+                    "assistant",
+                    if (aiConfig.ready) "${aiConfig.provider.label} · ${aiConfig.model}" else "not set up, tap",
+                    !aiConfig.ready,
+                ) { screen = Screen.AI_SETTINGS },
+                SettingItem("alarms", Alarms.nextText(this).orEmpty().ifEmpty { "${alarms.count { it.on }} on" }) { screen = Screen.ALARMS },
+                SettingItem("study cards", "${cards.size} cards") { screen = Screen.STUDY },
             ),
         ),
         SettingGroup(

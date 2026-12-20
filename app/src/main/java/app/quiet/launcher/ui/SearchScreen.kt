@@ -43,6 +43,7 @@ fun SearchScreen(
     apps: List<AppInfo>,
     onOpen: (AppInfo) -> Unit,
     onPin: (AppInfo) -> Unit,
+    onAsk: ((String) -> Unit)?,
     onClose: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
@@ -69,7 +70,10 @@ fun SearchScreen(
             textStyle = TextStyle(color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Light),
             cursorBrush = SolidColor(Ink),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-            keyboardActions = KeyboardActions(onGo = { results.firstOrNull()?.let(onOpen) }),
+            keyboardActions = KeyboardActions(onGo = {
+                val first = results.firstOrNull()
+                if (first != null) onOpen(first) else if (q.isNotEmpty()) onAsk?.invoke(q)
+            }),
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focus),
@@ -104,6 +108,18 @@ fun SearchScreen(
         if (results.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Text("long-press to pin to home", color = Faint, fontSize = 13.sp)
+        }
+        if (q.isNotEmpty() && onAsk != null) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "ask: $q",
+                color = Dim,
+                fontSize = 18.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = { onAsk(q) })
+                    .padding(vertical = 10.dp),
+            )
         }
     }
 }
