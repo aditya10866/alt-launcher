@@ -1,30 +1,97 @@
 package app.quiet.launcher
 
 import android.content.Context
+import java.time.LocalDate
 
-enum class Rule(val label: String) {
-    ALLOWED("allowed"),
-    PAUSE("pause first"),
-    BLOCKED("blocked");
-
-    fun next(): Rule = entries[(ordinal + 1) % entries.size]
-}
-
-/** Saved rules, home-screen apps and pause approvals. Shared by the launcher and the guard. */
+/**
+ * Saved policies, pending (delayed) changes, daily usage, home-screen apps and
+ * pause approvals. Shared by the launcher and the guard (same process).
+ */
 class RuleStore(context: Context) {
 
     private val prefs = context.applicationContext
         .getSharedPreferences("quiet", Context.MODE_PRIVATE)
 
-    fun ruleFor(pkg: String): Rule =
+    // ---- Policies -------------------------------------------------------
+
+    fun policyFor(pkg: String): Policy {
+        applyPendingIfDue(pkg)
+        prefs.getString("policy:$pkg", null)?.let(Policy::decode)?.let { return it }
+        // v1 saved only a rule name.
         prefs.getString("rule:$pkg", null)
             ?.let { saved -> Rule.entries.firstOrNull { it.name == saved } }
-            ?: Defaults.rules[pkg]
-            ?: Rule.ALLOWED
-
-    fun setRule(pkg: String, rule: Rule) {
-        prefs.edit().putString("rule:$pkg", rule.name).apply()
+            ?.let { return Defaults.policies[pkg]?.copy(rule = it) ?: Policy(it) }
+        return Defaults.policies[pkg] ?: Policy(Rule.ALLOWED)
     }
+
+    fun ruleFor(pkg: String): Rule = policyFor(pkg).rule
+
+    sealed interface Change {
+        data object Applied : Change
+        data class Delayed(val applyAt: Long) : Change
+    }
+
+    /** Stricter changes apply now. Looser ones wait [Defaults.LOOSEN_DELAY_HOURS]. */
+    fun requestPolicy(pkg: String, policy: Policy): Change {
+        val current = policyFor(pkg)
+        if (policy == current) {
+            clearPending(pkg)
+            return Change.Applied
+        }
+        if (policy.isLooserThan(current)) {
+            val at = System.currentTimeMillis() + Defaults.LOOSEN_DELAY_HOURS * 3_600_000L
+            prefs.edit()
+                .putString("pending:$pkg", policy.encode())
+                .putLong("pendingAt:$pkg", at)
+                .apply()
+            return Change.Delayed(at)
+        }
+        prefs.edit()
+            .putString("policy:$pkg", policy.encode())
+            .remove("pending:$pkg")
+            .remove("pendingAt:$pkg")
+            .apply()
+        return Change.Applied
+    }
+
+    fun pendingFor(pkg: String): Pair<Policy, Long>? {
+        val policy = prefs.getString("pending:$pkg", null)?.let(Policy::decode) ?: return null
+        return policy to prefs.getLong("pendingAt:$pkg", 0L)
+    }
+
+    fun clearPending(pkg: String) {
+        prefs.edit().remove("pending:$pkg").remove("pendingAt:$pkg").apply()
+    }
+
+    private fun applyPendingIfDue(pkg: String) {
+        val (policy, at) = pendingFor(pkg) ?: return
+        if (System.currentTimeMillis() < at) return
+        prefs.edit()
+            .putString("policy:$pkg", policy.encode())
+            .remove("pending:$pkg")
+            .remove("pendingAt:$pkg")
+            .apply()
+    }
+
+    // ---- Usage and cool-downs ------------------------------------------
+
+    private fun usageKey(pkg: String) = "used:${LocalDate.now()}:$pkg"
+
+    fun usedTodayMs(pkg: String): Long = prefs.getLong(usageKey(pkg), 0L)
+
+    fun addUsage(pkg: String, ms: Long) {
+        if (ms <= 0) return
+        val key = usageKey(pkg)
+        prefs.edit().putLong(key, prefs.getLong(key, 0L) + ms).apply()
+    }
+
+    fun cooldownUntil(pkg: String): Long = prefs.getLong("cooldown:$pkg", 0L)
+
+    fun setCooldown(pkg: String, until: Long) {
+        prefs.edit().putLong("cooldown:$pkg", until).apply()
+    }
+
+    // ---- Pause approvals -----------------------------------------------
 
     /** Remember that you got through the pause screen for this app just now. */
     fun approve(pkg: String) {
@@ -35,6 +102,8 @@ class RuleStore(context: Context) {
         val at = prefs.getLong("approved:$pkg", 0L)
         return System.currentTimeMillis() - at < Defaults.APPROVAL_MINUTES * 60_000L
     }
+
+    // ---- Home-screen apps ----------------------------------------------
 
     fun favorites(): List<String> =
         prefs.getString("favorites", null)

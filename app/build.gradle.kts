@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Release signing key: from keystore.properties locally (never committed),
+// or from environment variables in GitHub Actions.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val keystorePath: String? = System.getenv("QUIET_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+val keystorePassword: String? = System.getenv("QUIET_KEYSTORE_PASSWORD") ?: keystoreProps.getProperty("password")
+
+// GitHub Actions passes -PbuildNumber so every release has a higher versionCode.
+val buildNumber = (findProperty("buildNumber") as String?)?.toIntOrNull() ?: 1
 
 android {
     namespace = "app.quiet.launcher"
@@ -12,13 +25,25 @@ android {
         applicationId = "app.quiet.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = buildNumber
+        versionName = "2.$buildNumber"
+    }
+
+    signingConfigs {
+        if (keystorePath != null && keystorePassword != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                keyAlias = "quiet"
+                keyPassword = keystorePassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -33,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

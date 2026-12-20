@@ -1,19 +1,25 @@
 package app.quiet.launcher
 
 /**
- * Your personal settings. Edit this file to tailor the launcher, then rebuild.
- * Rules you change on the phone (settings screen) override [rules].
+ * Your personal settings. Edit this file to tailor the launcher, then push.
+ * Rules you change on the phone override [policies].
  */
 object Defaults {
 
     /** Starting rules. Anything not listed is allowed. */
-    val rules: Map<String, Rule> = mapOf(
-        "com.instagram.android" to Rule.BLOCKED,      // Instagram
-        "com.instagram.lite" to Rule.BLOCKED,         // Instagram Lite
-        "com.instagram.barcelona" to Rule.BLOCKED,    // Threads
-        "com.zhiliaoapp.musically" to Rule.BLOCKED,   // TikTok
-        "com.ss.android.ugc.trill" to Rule.BLOCKED,   // TikTok (some regions)
-        "com.google.android.youtube" to Rule.PAUSE,   // YouTube: time limits arrive in v2
+    val policies: Map<String, Policy> = mapOf(
+        "com.instagram.android" to Policy(Rule.BLOCKED),      // Instagram
+        "com.instagram.lite" to Policy(Rule.BLOCKED),         // Instagram Lite
+        "com.instagram.barcelona" to Policy(Rule.BLOCKED),    // Threads
+        "com.zhiliaoapp.musically" to Policy(Rule.BLOCKED),   // TikTok
+        "com.ss.android.ugc.trill" to Policy(Rule.BLOCKED),   // TikTok (some regions)
+        "com.google.android.youtube" to Policy(               // YouTube
+            rule = Rule.LIMITED,
+            dailyMinutes = 30,
+            sessionMinutes = 15,
+            windowStart = 18,
+            windowEnd = 22,
+        ),
     )
 
     /** Apps pinned to the home screen on first run (missing ones are skipped). */
@@ -35,4 +41,16 @@ object Defaults {
 
     /** After you get through the pause screen, the app opens freely for this long. */
     const val APPROVAL_MINUTES = 5
+
+    /** A looser rule (more time, unblocking) only starts after this many hours. */
+    const val LOOSEN_DELAY_HOURS = 24
+
+    /** Leaving a limited app for less than this keeps the same session going. */
+    const val SESSION_GAP_MINUTES = 2
+
+    /** After a session runs out, the app stays closed for this long. */
+    const val SESSION_COOLDOWN_MINUTES = 30
+
+    /** Where updates come from: GitHub releases of this repo. */
+    const val GITHUB_REPO = "aditya10866/alt-launcher"
 }

@@ -11,12 +11,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import app.quiet.launcher.ui.AppRuleScreen
 import app.quiet.launcher.ui.HomeScreen
 import app.quiet.launcher.ui.QuietTheme
 import app.quiet.launcher.ui.SearchScreen
 import app.quiet.launcher.ui.SettingsScreen
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
-private enum class Screen { HOME, SEARCH, SETTINGS }
+private enum class Screen { HOME, SEARCH, SETTINGS, APP_RULE }
 
 class MainActivity : ComponentActivity() {
 
@@ -24,10 +29,17 @@ class MainActivity : ComponentActivity() {
 
     private var screen by mutableStateOf(Screen.HOME)
     private var apps by mutableStateOf(emptyList<AppInfo>())
-    private var ruleMap by mutableStateOf(emptyMap<String, Rule>())
+    private var policies by mutableStateOf(emptyMap<String, Policy>())
+    private var pendingPkgs by mutableStateOf(emptySet<String>())
     private var favorites by mutableStateOf(emptyList<String>())
+    private var statusLines by mutableStateOf(emptyList<String>())
     private var guardOn by mutableStateOf(true)
     private var isDefault by mutableStateOf(true)
+    private var selectedApp by mutableStateOf<AppInfo?>(null)
+
+    private var updateStatus by mutableStateOf("build ${BuildConfig.VERSION_CODE} · tap to check")
+    private var availableUpdate: Updater.Release? = null
+    private var updateBusy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,15 +60,17 @@ class MainActivity : ComponentActivity() {
 
     private fun refresh() {
         apps = Apps.load(this)
-        ruleMap = apps.associate { it.packageName to rules.ruleFor(it.packageName) }
+        policies = apps.associate { it.packageName to rules.policyFor(it.packageName) }
+        pendingPkgs = apps.filter { rules.pendingFor(it.packageName) != null }.map { it.packageName }.toSet()
         favorites = rules.favorites()
+        statusLines = apps.mapNotNull { Enforcer.statusLine(rules, it.packageName, it.label) }
         guardOn = GuardService.isEnabled(this)
         isDefault = Apps.isDefaultLauncher(this)
     }
 
     @Composable
     private fun Content() {
-        val visible = apps.filter { ruleMap[it.packageName] != Rule.BLOCKED }
+        val visible = apps.filter { policies[it.packageName]?.rule != Rule.BLOCKED }
 
         when (screen) {
             Screen.HOME -> {
@@ -64,6 +78,7 @@ class MainActivity : ComponentActivity() {
                 val byPkg = visible.associateBy { it.packageName }
                 HomeScreen(
                     favorites = favorites.mapNotNull { byPkg[it] },
+                    statusLines = statusLines,
                     setupWarning = when {
                         !isDefault -> "not your home screen yet, tap to set"
                         !guardOn -> "guard is off, tap to turn on"
@@ -100,18 +115,75 @@ class MainActivity : ComponentActivity() {
 
             Screen.SETTINGS -> SettingsScreen(
                 apps = apps,
-                rules = ruleMap,
+                policies = policies,
+                pendingPkgs = pendingPkgs,
                 isDefault = isDefault,
                 guardOn = guardOn,
+                updateStatus = updateStatus,
                 onSetDefault = ::openHomeSettings,
                 onOpenGuardSettings = ::openGuardSettings,
-                onCycleRule = {
-                    val next = (ruleMap[it.packageName] ?: Rule.ALLOWED).next()
-                    rules.setRule(it.packageName, next)
-                    ruleMap = ruleMap + (it.packageName to next)
+                onUpdate = ::onUpdateTapped,
+                onOpenApp = {
+                    selectedApp = it
+                    screen = Screen.APP_RULE
                 },
                 onClose = { screen = Screen.HOME },
             )
+
+            Screen.APP_RULE -> {
+                val app = selectedApp ?: run { screen = Screen.SETTINGS; return }
+                AppRuleScreen(
+                    app = app,
+                    current = policies[app.packageName] ?: rules.policyFor(app.packageName),
+                    pending = rules.pendingFor(app.packageName).takeIf { app.packageName in pendingPkgs },
+                    onSave = { policy ->
+                        val result = rules.requestPolicy(app.packageName, policy)
+                        refresh()
+                        when (result) {
+                            RuleStore.Change.Applied -> "saved."
+                            is RuleStore.Change.Delayed ->
+                                "that's looser, so it starts ${
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                                        .format(Date(result.applyAt)).lowercase()
+                                }."
+                        }
+                    },
+                    onCancelPending = {
+                        rules.clearPending(app.packageName)
+                        refresh()
+                    },
+                    onClose = { screen = Screen.SETTINGS },
+                )
+            }
+        }
+    }
+
+    private fun onUpdateTapped() {
+        if (updateBusy) return
+        updateBusy = true
+        lifecycleScope.launch {
+            try {
+                val ready = availableUpdate
+                if (ready != null) {
+                    updateStatus = "downloading…"
+                    runCatching { Updater.install(this@MainActivity, ready) }
+                        .onSuccess { updateStatus = "confirm the install" }
+                        .onFailure { updateStatus = "download failed, tap to retry" }
+                } else {
+                    updateStatus = "checking…"
+                    val latest = Updater.latest()
+                    updateStatus = when {
+                        latest == null -> "couldn't check, tap to retry"
+                        latest.versionCode > BuildConfig.VERSION_CODE -> {
+                            availableUpdate = latest
+                            "build ${latest.versionCode} available, tap to install"
+                        }
+                        else -> "up to date (build ${BuildConfig.VERSION_CODE})"
+                    }
+                }
+            } finally {
+                updateBusy = false
+            }
         }
     }
 

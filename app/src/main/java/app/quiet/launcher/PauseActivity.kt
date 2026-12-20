@@ -47,11 +47,18 @@ class PauseActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val pkg = intent.getStringExtra(EXTRA_PKG) ?: run { finish(); return }
         val label = Apps.label(this, pkg).lowercase()
+        val store = RuleStore(this)
+        val policy = store.policyFor(pkg)
+        val note = if (policy.rule == Rule.LIMITED) {
+            val left = (Enforcer.remainingTodayMs(store, policy, pkg) + 59_999) / 60_000
+            "$left min left today. ${minOf(left, policy.sessionMinutes.toLong())} min max this time."
+        } else null
 
         setContent {
             QuietTheme {
                 PauseScreen(
                     label = label,
+                    note = note,
                     onOpen = {
                         RuleStore(this).approve(pkg)
                         Apps.launchDirect(this, pkg)
@@ -77,7 +84,7 @@ class PauseActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PauseScreen(label: String, onOpen: () -> Unit, onCancel: () -> Unit) {
+private fun PauseScreen(label: String, note: String?, onOpen: () -> Unit, onCancel: () -> Unit) {
     var secondsLeft by remember { mutableIntStateOf(Defaults.PAUSE_SECONDS) }
     var reason by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
@@ -106,6 +113,10 @@ private fun PauseScreen(label: String, onOpen: () -> Unit, onCancel: () -> Unit)
             fontWeight = FontWeight.Light,
         )
         Spacer(Modifier.height(24.dp))
+        if (note != null) {
+            Text(note, color = Dim, fontSize = 14.sp)
+            Spacer(Modifier.height(16.dp))
+        }
         Text("why are you opening $label?", color = Dim, fontSize = 18.sp)
         Spacer(Modifier.height(12.dp))
         BasicTextField(

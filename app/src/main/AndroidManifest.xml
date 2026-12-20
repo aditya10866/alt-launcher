@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- For one-tap updates from GitHub releases. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Android 11+ only shows us other apps that we declare interest in. -->
     <queries>
         <intent>
@@ -49,6 +53,11 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- Hears back from Android's installer during an update. -->
+        <receiver
+            android:name=".InstallReceiver"
+            android:exported="false" />
 
         <!-- Watches which app comes to the front, wherever it was opened from. -->
         <service

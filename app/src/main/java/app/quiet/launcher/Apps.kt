@@ -27,13 +27,10 @@ object Apps {
 
     /** Opens an app, going through its rule first. Use this for every launch. */
     fun open(context: Context, pkg: String) {
-        val rules = RuleStore(context)
-        when (rules.ruleFor(pkg)) {
-            Rule.BLOCKED -> context.startActivity(BlockActivity.intent(context, pkg))
-            Rule.PAUSE ->
-                if (rules.hasRecentApproval(pkg)) launchDirect(context, pkg)
-                else context.startActivity(PauseActivity.intent(context, pkg))
-            Rule.ALLOWED -> launchDirect(context, pkg)
+        when (val verdict = Enforcer.check(context, pkg)) {
+            is Verdict.Block -> context.startActivity(BlockActivity.intent(context, verdict.reason))
+            Verdict.Pause -> context.startActivity(PauseActivity.intent(context, pkg))
+            Verdict.Open -> launchDirect(context, pkg)
         }
     }
 

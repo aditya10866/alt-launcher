@@ -6,9 +6,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      QUIET_KEYSTORE_BASE64: ${{ secrets.QUIET_KEYSTORE_BASE64 }}
+      QUIET_KEYSTORE_PASSWORD: ${{ secrets.QUIET_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v5
 
@@ -20,10 +26,32 @@ jobs:
       # The Android SDK is preinstalled on GitHub's Ubuntu runners (ANDROID_HOME).
       - uses: gradle/actions/setup-gradle@v5
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug
+      - name: Restore signing key
+        if: env.QUIET_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$QUIET_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/quiet.jks"
+          echo "QUIET_KEYSTORE_PATH=$RUNNER_TEMP/quiet.jks" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        id: build
+        run: |
+          CODE=$((100 + GITHUB_RUN_NUMBER))
+          ./gradlew assembleRelease -PbuildNumber=$CODE
+          cp app/build/outputs/apk/release/app-release.apk quiet.apk
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v5
         with:
-          name: quiet-launcher-debug
-          path: app/build/outputs/apk/debug/*.apk
+          name: quiet
+          path: quiet.apk
+
+      # Only signed builds from main become releases, so updates always install over each other.
+      - name: Publish release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.QUIET_KEYSTORE_BASE64 != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ steps.build.outputs.code }}
+          name: Quiet build ${{ steps.build.outputs.code }}
+          body: ${{ github.event.head_commit.message }}
+          files: quiet.apk
+          make_latest: true

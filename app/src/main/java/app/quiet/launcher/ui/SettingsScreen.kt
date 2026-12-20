@@ -22,17 +22,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.quiet.launcher.AppInfo
+import app.quiet.launcher.Policy
 import app.quiet.launcher.Rule
 
 @Composable
 fun SettingsScreen(
     apps: List<AppInfo>,
-    rules: Map<String, Rule>,
+    policies: Map<String, Policy>,
+    pendingPkgs: Set<String>,
     isDefault: Boolean,
     guardOn: Boolean,
+    updateStatus: String,
     onSetDefault: () -> Unit,
     onOpenGuardSettings: () -> Unit,
-    onCycleRule: (AppInfo) -> Unit,
+    onUpdate: () -> Unit,
+    onOpenApp: (AppInfo) -> Unit,
     onClose: () -> Unit,
 ) {
     BackHandler(onBack = onClose)
@@ -55,14 +59,18 @@ fun SettingsScreen(
             SettingRow("guard", if (guardOn) "on" else "off, tap to turn on", !guardOn, onOpenGuardSettings)
         }
         item {
+            SettingRow("updates", updateStatus, updateStatus.contains("available"), onUpdate)
+        }
+        item {
             Spacer(Modifier.height(32.dp))
             Text("apps", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Light)
-            Text("tap to change: allowed → pause first → blocked", color = Faint, fontSize = 13.sp)
+            Text("tap an app to change its rule", color = Faint, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
         }
         items(apps, key = { it.packageName }) { app ->
-            val rule = rules[app.packageName] ?: Rule.ALLOWED
-            SettingRow(app.label.lowercase(), rule.label, rule == Rule.BLOCKED) { onCycleRule(app) }
+            val policy = policies[app.packageName] ?: Policy(Rule.ALLOWED)
+            val value = policy.summary() + if (app.packageName in pendingPkgs) " · change pending" else ""
+            SettingRow(app.label.lowercase(), value, policy.rule == Rule.BLOCKED) { onOpenApp(app) }
         }
     }
 }

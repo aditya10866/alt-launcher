@@ -28,8 +28,7 @@ class BlockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pkg = intent.getStringExtra(EXTRA_PKG) ?: run { finish(); return }
-        val label = Apps.label(this, pkg).lowercase()
+        val reason = intent.getStringExtra(EXTRA_REASON) ?: run { finish(); return }
 
         setContent {
             QuietTheme {
@@ -41,7 +40,7 @@ class BlockActivity : ComponentActivity() {
                         .padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("$label is blocked.", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Light)
+                    Text(reason, color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Light)
                     Spacer(Modifier.height(12.dp))
                     Text("you decided this when you were thinking clearly.", color = Dim, fontSize = 16.sp)
                     Spacer(Modifier.height(48.dp))
@@ -64,11 +63,11 @@ class BlockActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val EXTRA_PKG = "pkg"
+        private const val EXTRA_REASON = "reason"
 
-        fun intent(context: Context, pkg: String): Intent =
+        fun intent(context: Context, reason: String): Intent =
             Intent(context, BlockActivity::class.java)
-                .putExtra(EXTRA_PKG, pkg)
+                .putExtra(EXTRA_REASON, reason)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     }
 }

@@ -38,6 +38,7 @@ private val DATE = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 @Composable
 fun HomeScreen(
     favorites: List<AppInfo>,
+    statusLines: List<String>,
     setupWarning: String?,
     onFixSetup: () -> Unit,
     onOpen: (AppInfo) -> Unit,
@@ -81,6 +82,11 @@ fun HomeScreen(
             modifier = Modifier.combinedClickable(onClick = {}, onLongClick = onSettings),
         )
         Text(now.format(DATE).lowercase(), color = Dim, fontSize = 16.sp)
+
+        if (statusLines.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            statusLines.forEach { Text(it, color = Faint, fontSize = 14.sp) }
+        }
 
         if (setupWarning != null) {
             Spacer(Modifier.height(16.dp))

@@ -1,0 +1,67 @@
+package app.quiet.launcher
+
+import android.content.Context
+import java.time.LocalTime
+
+sealed interface Verdict {
+    data object Open : Verdict
+    data object Pause : Verdict
+    data class Block(val reason: String) : Verdict
+}
+
+/** Decides what happens when an app is about to open. Used by the launcher and the guard. */
+object Enforcer {
+
+    fun check(context: Context, pkg: String, store: RuleStore = RuleStore(context)): Verdict {
+        val policy = store.policyFor(pkg)
+        val label = Apps.label(context, pkg).lowercase()
+        return when (policy.rule) {
+            Rule.ALLOWED -> Verdict.Open
+            Rule.BLOCKED -> Verdict.Block("$label is blocked.")
+            Rule.PAUSE -> pauseOrOpen(store, pkg)
+            Rule.LIMITED -> limitReason(store, policy, pkg, label)
+                ?.let { Verdict.Block(it) }
+                ?: pauseOrOpen(store, pkg)
+        }
+    }
+
+    private fun pauseOrOpen(store: RuleStore, pkg: String): Verdict =
+        if (store.hasRecentApproval(pkg)) Verdict.Open else Verdict.Pause
+
+    /** Why a limited app can't open right now, or null if it can. */
+    fun limitReason(store: RuleStore, policy: Policy, pkg: String, label: String): String? {
+        if (!policy.isInWindow(LocalTime.now())) {
+            return "$label only opens ${policy.windowText()}."
+        }
+        if (store.usedTodayMs(pkg) >= policy.dailyMs) {
+            return "that's all ${policy.dailyMinutes} minutes of $label for today."
+        }
+        val until = store.cooldownUntil(pkg)
+        if (until > System.currentTimeMillis()) {
+            return "$label is on a break. back in ${minutesUntil(until)} min."
+        }
+        return null
+    }
+
+    fun remainingTodayMs(store: RuleStore, policy: Policy, pkg: String): Long =
+        (policy.dailyMs - store.usedTodayMs(pkg)).coerceAtLeast(0L)
+
+    /** One quiet line for the home screen, e.g. "youtube · 18 min left". */
+    fun statusLine(store: RuleStore, pkg: String, label: String): String? {
+        val policy = store.policyFor(pkg)
+        if (policy.rule != Rule.LIMITED) return null
+        val name = label.lowercase()
+        val now = LocalTime.now()
+        val left = remainingTodayMs(store, policy, pkg)
+        return when {
+            left <= 0 -> "$name · done for today"
+            !policy.isInWindow(now) && now.hour < policy.windowStart ->
+                "$name · opens at ${hourLabel(policy.windowStart)}"
+            !policy.isInWindow(now) -> "$name · closed for today"
+            else -> "$name · ${(left + 59_999) / 60_000} min left"
+        }
+    }
+
+    fun minutesUntil(at: Long): Long =
+        ((at - System.currentTimeMillis() + 59_999) / 60_000).coerceAtLeast(1)
+}
