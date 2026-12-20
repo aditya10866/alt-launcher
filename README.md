@@ -39,7 +39,7 @@ Personal defaults live in [`Defaults.kt`](app/src/main/java/app/quiet/launcher/D
 Requires JDK 17+ and the Android SDK (platform 35).
 
 ```sh
-gradle assembleDebug
+./gradlew assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
 
