@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Quiet</string>
+    <string name="guard_label">Quiet guard</string>
+    <string name="guard_description">Stops blocked apps from opening and adds a pause before apps you want to use less. It only looks at which app is on screen, never at what is inside it.</string>
+</resources>
