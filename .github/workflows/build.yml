@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       # The Android SDK is preinstalled on GitHub's Ubuntu runners (ANDROID_HOME).
       - uses: gradle/actions/setup-gradle@v5
@@ -32,11 +32,21 @@ jobs:
           echo "$QUIET_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/quiet.jks"
           echo "QUIET_KEYSTORE_PATH=$RUNNER_TEMP/quiet.jks" >> "$GITHUB_ENV"
 
-      - name: Build release APK
+      - name: Test and build release APK
         id: build
         run: |
           CODE=$((100 + GITHUB_RUN_NUMBER))
-          ./gradlew testReleaseUnitTest assembleRelease -PbuildNumber=$CODE
+          set +e
+          ./gradlew testReleaseUnitTest assembleRelease -PbuildNumber=$CODE --console=plain 2>&1 | tee build.log
+          STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$STATUS" != "0" ]; then
+            # Surface the cause as annotations, which are visible without signing in.
+            grep -E "^e: |What went wrong|FAILED|Exception|> " build.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
           cp app/build/outputs/apk/release/app-release.apk quiet.apk
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
 
