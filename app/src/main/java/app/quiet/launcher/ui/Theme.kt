@@ -100,8 +100,8 @@ val Bg: Color
 val CurrentLook: Look @Composable @ReadOnlyComposable get() = LocalThemed.current.look
 
 /**
- * Wraps a screen in the chosen skin. [look] defaults to what's saved; only the home
- * activity passes [wallpaper] = true, since only its window shows the wallpaper.
+ * Wraps a screen in the chosen skin. [look] defaults to what's saved. Pass [wallpaper] = true
+ * only for the home screen itself: every other screen stays solid so nothing shows through.
  */
 @Composable
 fun QuietTheme(
@@ -127,24 +127,33 @@ fun QuietTheme(
     }
 }
 
-/** Matches the window (bars, background, wallpaper) to the skin. */
+/** Matches the window (background, wallpaper, bars) to the skin. */
 fun applyWindow(activity: Activity, look: Look, allowWallpaper: Boolean = false) {
     val p = Skins.palette(activity, look)
     val window = activity.window
-    val showWallpaper = allowWallpaper && look.wallpaper
-    val bar = if (showWallpaper) android.graphics.Color.TRANSPARENT else p.bg.toArgb()
-    if (showWallpaper) {
+    if (allowWallpaper && look.wallpaper) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
     } else {
         window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawable(ColorDrawable(p.bg.toArgb()))
     }
+    applyBars(activity, look, overWallpaper = allowWallpaper && look.wallpaper)
+}
+
+/**
+ * Colours the status and navigation bars. Over the wallpaper (home only) they take the
+ * same veil as the screen; everywhere else they're the skin's solid background.
+ */
+fun applyBars(activity: Activity, look: Look, overWallpaper: Boolean) {
+    val p = Skins.palette(activity, look)
+    val window = activity.window
+    val bar = if (overWallpaper) p.bg.copy(alpha = look.wallpaperDim).toArgb() else p.bg.toArgb()
     @Suppress("DEPRECATION")
     window.statusBarColor = bar
     @Suppress("DEPRECATION")
     window.navigationBarColor = bar
-    val light = p.light && !(showWallpaper && look.wallpaperDim < 0.5f)
+    val light = p.light && !(overWallpaper && look.wallpaperDim < 0.5f)
     WindowCompat.getInsetsController(window, window.decorView).apply {
         isAppearanceLightStatusBars = light
         isAppearanceLightNavigationBars = light

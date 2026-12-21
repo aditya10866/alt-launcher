@@ -38,6 +38,8 @@ import app.quiet.launcher.ui.LookStore
 import app.quiet.launcher.ui.Skins
 import app.quiet.launcher.ui.Stat
 import app.quiet.launcher.ui.applyWindow
+import app.quiet.launcher.ui.applyBars
+import androidx.compose.runtime.LaunchedEffect
 import android.os.BatteryManager
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -89,7 +91,12 @@ class MainActivity : ComponentActivity() {
         journal = Journal(this)
         look = LookStore.load(this)
         applyWindow(this, look, allowWallpaper = true)
-        setContent { QuietTheme(look, wallpaper = true) { Content() } }
+        setContent {
+            // Only home itself is see-through; search, settings and the rest are solid.
+            val home = screen == Screen.HOME
+            LaunchedEffect(home, look) { applyBars(this@MainActivity, look, overWallpaper = home && look.wallpaper) }
+            QuietTheme(look, wallpaper = home) { Content() }
+        }
     }
 
     override fun onResume() {
