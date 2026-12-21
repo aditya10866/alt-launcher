@@ -31,13 +31,21 @@ import app.quiet.launcher.ui.SearchScreen
 import app.quiet.launcher.ui.SettingGroup
 import app.quiet.launcher.ui.SettingItem
 import app.quiet.launcher.ui.SettingsScreen
+import app.quiet.launcher.ui.AppIcons
+import app.quiet.launcher.ui.Look
+import app.quiet.launcher.ui.LookScreen
+import app.quiet.launcher.ui.LookStore
+import app.quiet.launcher.ui.Skins
+import app.quiet.launcher.ui.Stat
+import app.quiet.launcher.ui.applyWindow
+import android.os.BatteryManager
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
 private enum class Screen {
     HOME, SEARCH, SETTINGS, APP_RULE, REFLECTION, FOCUS, BEDTIME, INBOX,
-    ASK, AI_SETTINGS, STUDY, ALARMS, INTENTION,
+    ASK, AI_SETTINGS, STUDY, ALARMS, INTENTION, LOOK,
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,6 +73,8 @@ class MainActivity : ComponentActivity() {
     private var cards by mutableStateOf(emptyList<Cards.Card>())
     private var alarms by mutableStateOf(emptyList<Alarms.Alarm>())
     private var intention by mutableStateOf<String?>(null)
+    private var look by mutableStateOf(Look())
+    private var stats by mutableStateOf(emptyList<Stat>())
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -77,7 +87,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         rules = RuleStore(this)
         journal = Journal(this)
-        setContent { QuietTheme { Content() } }
+        look = LookStore.load(this)
+        applyWindow(this, look, allowWallpaper = true)
+        setContent { QuietTheme(look, wallpaper = true) { Content() } }
     }
 
     override fun onResume() {
@@ -111,6 +123,31 @@ class MainActivity : ComponentActivity() {
         intention = Today.intention(this)
         Schedules.rescheduleAll(this)
         notices = buildNotices()
+        stats = buildStats()
+        AppIcons.clear()
+    }
+
+    private fun changeLook(new: Look) {
+        look = new
+        LookStore.save(this, new)
+        applyWindow(this, new, allowWallpaper = true)
+    }
+
+    /** The small numbers the "stats" look option shows on home. */
+    private fun buildStats(): List<Stat> = buildList {
+        add(Stat("${Focus.studyToday(this@MainActivity)}m", "focus today") { screen = Screen.FOCUS })
+        val due = cards.count { it.due <= System.currentTimeMillis() }
+        add(Stat("$due", "cards due") { screen = Screen.STUDY })
+        Defaults.policies.filter { it.value.rule == Rule.LIMITED }.keys.firstOrNull()?.let { pkg ->
+            val policy = rules.policyFor(pkg)
+            if (policy.rule == Rule.LIMITED) {
+                val left = Enforcer.remainingTodayMs(rules, policy, pkg) / 60_000
+                add(Stat("${left}m", "${Apps.label(this@MainActivity, pkg).lowercase()} left"))
+            }
+        }
+        val battery = (getSystemService(BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        if (battery in 0..100) add(Stat("$battery%", "battery"))
     }
 
     private fun buildNotices(): List<Notice> = buildList {
@@ -146,6 +183,9 @@ class MainActivity : ComponentActivity() {
                 HomeScreen(
                     favorites = favorites.mapNotNull { byPkg[it] },
                     notices = notices,
+                    stats = stats,
+                    dayStartMin = bedtime.endMin,
+                    dayEndMin = bedtime.startMin,
                     setupWarning = when {
                         !isDefault -> "not your home screen yet, tap to set"
                         !guardOn -> "guard is off, tap to turn on"
@@ -184,7 +224,19 @@ class MainActivity : ComponentActivity() {
                     askQuery = it
                     screen = Screen.ASK
                 },
+                shortcuts = listOf(
+                    "focus" to { screen = Screen.FOCUS },
+                    "study" to { screen = Screen.STUDY },
+                    "settings" to { screen = Screen.SETTINGS },
+                ),
                 onClose = { screen = Screen.HOME },
+            )
+
+            Screen.LOOK -> LookScreen(
+                look = look,
+                sample = favorites.mapNotNull { pkg -> visible.firstOrNull { it.packageName == pkg } },
+                onChange = ::changeLook,
+                onClose = { screen = Screen.SETTINGS },
             )
 
             Screen.ASK -> AskScreen(
@@ -381,6 +433,7 @@ class MainActivity : ComponentActivity() {
         SettingGroup(
             title = null,
             items = listOf(
+                SettingItem("look", "${Skins.byId(look.skin)?.name ?: look.skin} · skins, fonts, layout") { screen = Screen.LOOK },
                 SettingItem("home screen", if (isDefault) "set" else "tap to set", !isDefault, ::openHomeSettings),
                 SettingItem("guard", if (guardOn) "on" else "off, tap to turn on", !guardOn, ::openGuardSettings),
                 SettingItem(

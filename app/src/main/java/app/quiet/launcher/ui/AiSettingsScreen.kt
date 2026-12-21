@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,7 +57,7 @@ fun AiSettingsScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 48.dp),
@@ -134,7 +135,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit, hint
         value = value,
         onValueChange = onChange,
         singleLine = true,
-        textStyle = TextStyle(color = Ink, fontSize = 17.sp),
+        textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 17.sp)),
         cursorBrush = SolidColor(Ink),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),

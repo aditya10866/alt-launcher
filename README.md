@@ -5,8 +5,15 @@ A minimalist, distraction-free Android launcher that enforces the rules you set 
 ## What it does
 
 **A quiet home screen**
-- Clock, date, today's one thing, and up to 7 apps as plain text. No icons, badges or app drawer.
+- Clock, date, today's one thing, and up to 7 apps as plain text. By default: no icons, badges or app drawer.
 - Search instead of browsing: nothing is listed until you type. If no app matches, ask the assistant instead.
+
+**Make it yours** (long-press the clock → look). Changes apply straight away.
+- **Skins:** night, graphite, dusk, forest, ember, rose, terminal, paper, sand, e-ink, and wallpaper colours (Android 12+).
+- **Fonts and size:** sans, serif, mono, condensed, light; four text sizes; lowercase, As Named or CAPS.
+- **Home layout:** big, small, hidden or "twenty past nine" clock; left or centred; app size; apps in the middle or near the bottom; grey or colour icons.
+- **Optional extras:** greeting, a bar showing how much of your waking day is left, stat tiles (focus today, cards due, YouTube left, battery), the bottom row, a full app list in search, your wallpaper behind a veil.
+- **Starting points:** bare, quiet (the default), centred, full.
 - Quiet lines under the date: YouTube time left, focus timer, cards due, next alarm, held notifications.
 
 **Rules for each app** (long-press the clock → tap an app)
@@ -79,7 +86,7 @@ adb shell pm grant app.quiet.launcher android.permission.WRITE_SECURE_SETTINGS
 | Tap the **date** | set today's one thing |
 | Long-press a search result | pin it to home |
 | Long-press an app on home | unpin it |
-| Long-press the **clock** | settings: rules, assistant, alarms, bedtime, notifications, updates |
+| Long-press the **clock** (or empty space) | settings: look, rules, assistant, alarms, bedtime, notifications, updates |
 
 ## Privacy
 
@@ -107,3 +114,4 @@ Release builds are signed with the key in `keystore.properties` (not committed).
 - **v3:** protected settings, uninstall protection, website rules, emergency unlock, weekly reflection
 - **v4:** focus (pomodoro), bedtime, held notifications, new-app hold
 - **v5:** assistant (Gemini / Claude / OpenAI-compatible), study cards, smart alarms, today's one thing
+- **v6:** look: skins, fonts, layouts, icons, stat tiles, day bar, wallpaper

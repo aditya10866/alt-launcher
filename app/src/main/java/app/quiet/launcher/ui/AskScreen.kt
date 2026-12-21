@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,7 +83,7 @@ fun AskScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .imePadding()
             .padding(horizontal = 32.dp, vertical = 48.dp),
     ) {
@@ -126,7 +127,7 @@ fun AskScreen(
             BasicTextField(
                 value = input,
                 onValueChange = { input = it },
-                textStyle = TextStyle(color = Ink, fontSize = 18.sp),
+                textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 18.sp)),
                 cursorBrush = SolidColor(Ink),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),

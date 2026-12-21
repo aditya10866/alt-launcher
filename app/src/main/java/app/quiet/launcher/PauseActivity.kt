@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +39,10 @@ import androidx.compose.ui.unit.sp
 import app.quiet.launcher.ui.Dim
 import app.quiet.launcher.ui.Faint
 import app.quiet.launcher.ui.Ink
+import app.quiet.launcher.ui.Bg
+import app.quiet.launcher.ui.LookStore
 import app.quiet.launcher.ui.QuietTheme
+import app.quiet.launcher.ui.applyWindow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -58,6 +62,7 @@ class PauseActivity : ComponentActivity() {
 
         val canNudge = Ai.config(this).ready && Ai.nudgesOn(this)
 
+        applyWindow(this, LookStore.load(this))
         setContent {
             QuietTheme {
                 PauseScreen(
@@ -118,7 +123,7 @@ private fun PauseScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -140,7 +145,7 @@ private fun PauseScreen(
         BasicTextField(
             value = reason,
             onValueChange = { reason = it },
-            textStyle = TextStyle(color = Ink, fontSize = 20.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 20.sp)),
             cursorBrush = SolidColor(Ink),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { field ->

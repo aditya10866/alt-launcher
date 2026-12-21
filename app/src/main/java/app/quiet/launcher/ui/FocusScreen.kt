@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +57,7 @@ fun FocusScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .padding(horizontal = 32.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.Center,
     ) {
@@ -81,7 +82,7 @@ fun FocusScreen(
                 value = subject,
                 onValueChange = { subject = it.take(40) },
                 singleLine = true,
-                textStyle = TextStyle(color = Ink, fontSize = 20.sp),
+                textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 20.sp)),
                 cursorBrush = SolidColor(Ink),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 decorationBox = { field ->

@@ -23,7 +23,10 @@ import androidx.compose.ui.unit.sp
 import app.quiet.launcher.ui.Dim
 import app.quiet.launcher.ui.Faint
 import app.quiet.launcher.ui.Ink
+import app.quiet.launcher.ui.Bg
+import app.quiet.launcher.ui.LookStore
 import app.quiet.launcher.ui.QuietTheme
+import app.quiet.launcher.ui.applyWindow
 
 class BlockActivity : ComponentActivity() {
 
@@ -33,13 +36,14 @@ class BlockActivity : ComponentActivity() {
         val pkg = intent.getStringExtra(EXTRA_PKG)
         if (savedInstanceState == null) Journal(this).log(Journal.Event.BLOCKED)
 
+        applyWindow(this, LookStore.load(this))
         setContent {
             QuietTheme {
                 BackHandler(onBack = ::leave)
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black)
+                        .background(Bg)
                         .padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {

@@ -49,7 +49,7 @@ fun AppRuleScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 48.dp)
     ) {

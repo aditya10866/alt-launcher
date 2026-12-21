@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +63,7 @@ fun StudyScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 32.dp, vertical = 48.dp),
@@ -207,7 +208,7 @@ private fun Input(label: String, value: String, onChange: (String) -> Unit, hint
         value = value,
         onValueChange = onChange,
         singleLine = singleLine,
-        textStyle = TextStyle(color = Ink, fontSize = 18.sp),
+        textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 18.sp)),
         cursorBrush = SolidColor(Ink),
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         decorationBox = { field ->

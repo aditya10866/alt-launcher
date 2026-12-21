@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,7 +37,7 @@ fun IntentionScreen(current: String, onSave: (String) -> Unit, onClose: () -> Un
     BackHandler(onBack = onClose)
     var text by remember { mutableStateOf(current) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(32.dp),
+        Modifier.fillMaxSize().background(Bg).padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("today", color = Ink, fontSize = 32.sp, fontWeight = FontWeight.Light)
@@ -46,7 +47,7 @@ fun IntentionScreen(current: String, onSave: (String) -> Unit, onClose: () -> Un
             value = text,
             onValueChange = { text = it.take(80) },
             singleLine = true,
-            textStyle = TextStyle(color = Ink, fontSize = 20.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 20.sp)),
             cursorBrush = SolidColor(Ink),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave(text) }),

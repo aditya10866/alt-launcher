@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +48,10 @@ import androidx.compose.ui.unit.sp
 import app.quiet.launcher.ui.Dim
 import app.quiet.launcher.ui.Faint
 import app.quiet.launcher.ui.Ink
+import app.quiet.launcher.ui.Bg
+import app.quiet.launcher.ui.LookStore
 import app.quiet.launcher.ui.QuietTheme
+import app.quiet.launcher.ui.applyWindow
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -97,6 +101,7 @@ class AlarmActivity : ComponentActivity() {
             startRinging(gentle)
         }
 
+        applyWindow(this, LookStore.load(this))
         setContent {
             QuietTheme {
                 BackHandler { /* an alarm can't be backed out of */ }
@@ -222,7 +227,7 @@ private fun Ringing(problems: Int, canSnooze: Boolean, onSnooze: () -> Unit, onD
     var answer by remember { mutableStateOf("") }
 
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(32.dp),
+        Modifier.fillMaxSize().background(Bg).padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text(LocalDateTime.now().format(CLOCK), color = Ink, fontSize = 72.sp, fontWeight = FontWeight.Light)
@@ -244,7 +249,7 @@ private fun Ringing(problems: Int, canSnooze: Boolean, onSnooze: () -> Unit, onD
                     }
                 },
                 singleLine = true,
-                textStyle = TextStyle(color = Ink, fontSize = 28.sp),
+                textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 28.sp)),
                 cursorBrush = SolidColor(Ink),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth(),
@@ -292,7 +297,7 @@ private fun WakeCheck(onUp: () -> Unit, onTimeout: () -> Unit) {
         onTimeout()
     }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(32.dp),
+        Modifier.fillMaxSize().background(Bg).padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("still up?", color = Ink, fontSize = 40.sp, fontWeight = FontWeight.Light)
@@ -311,7 +316,7 @@ private fun WakeCheck(onUp: () -> Unit, onTimeout: () -> Unit) {
 private fun Morning(current: String, onDone: (String) -> Unit) {
     var text by remember { mutableStateOf(current) }
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(32.dp),
+        Modifier.fillMaxSize().background(Bg).padding(32.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("good morning.", color = Ink, fontSize = 36.sp, fontWeight = FontWeight.Light)
@@ -321,7 +326,7 @@ private fun Morning(current: String, onDone: (String) -> Unit) {
         BasicTextField(
             value = text,
             onValueChange = { text = it.take(80) },
-            textStyle = TextStyle(color = Ink, fontSize = 20.sp),
+            textStyle = LocalTextStyle.current.merge(TextStyle(color = Ink, fontSize = 20.sp)),
             cursorBrush = SolidColor(Ink),
             modifier = Modifier.fillMaxWidth(),
             decorationBox = { field ->

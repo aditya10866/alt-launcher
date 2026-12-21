@@ -118,3 +118,24 @@ class AssistantTest {
         Assistant.parseCards("I can't help with that.")
     }
 }
+
+class LookTest {
+    @org.junit.Test
+    fun roundTripsAndSurvivesJunk() {
+        val look = app.quiet.launcher.ui.Look(skin = "paper", clock = "words", stats = true, textScale = 1.15f, wallpaperDim = 0.3f)
+        org.junit.Assert.assertEquals(look, app.quiet.launcher.ui.Look.decode(look.encode()))
+        org.junit.Assert.assertEquals(app.quiet.launcher.ui.Look(), app.quiet.launcher.ui.Look.decode("not json"))
+        org.junit.Assert.assertEquals("night", app.quiet.launcher.ui.Look.decode("""{"skin":"nope"}""").skin)
+    }
+
+    @org.junit.Test
+    fun timeInWords() {
+        val w = app.quiet.launcher.ui.Words
+        org.junit.Assert.assertEquals("nine o'clock", w.time(9, 1))
+        org.junit.Assert.assertEquals("twenty past nine", w.time(21, 19))
+        org.junit.Assert.assertEquals("half past twelve", w.time(0, 30))
+        org.junit.Assert.assertEquals("quarter to ten", w.time(9, 45))
+        org.junit.Assert.assertEquals("ten o'clock", w.time(9, 58))
+        org.junit.Assert.assertEquals("five to one", w.time(12, 54))
+    }
+}

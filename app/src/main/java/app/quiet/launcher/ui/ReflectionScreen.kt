@@ -32,7 +32,7 @@ fun ReflectionScreen(
     LazyColumn(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(Bg)
             .padding(horizontal = 32.dp),
         contentPadding = PaddingValues(vertical = 48.dp),
     ) {
